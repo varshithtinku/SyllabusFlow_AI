@@ -643,7 +643,7 @@ code, pre, .sf-badge, .sf-eyebrow {{
 }}
 
 /* Full-screen interactive 3D background */
-iframe[title="ui.three_viewer.sf_three_viewer"] {
+iframe[title="ui.three_viewer.sf_three_viewer"] {{
   position: fixed !important;
   inset: 0 !important;
   width: 100vw !important;
@@ -651,15 +651,15 @@ iframe[title="ui.three_viewer.sf_three_viewer"] {
   z-index: 0 !important;
   border: none !important;
   pointer-events: auto !important;
-}
-[data-testid="stAppViewContainer"], .stMain {
+}}
+[data-testid="stAppViewContainer"], .stMain {{
   background: transparent !important;
-}
-[data-testid="stMainBlockContainer"] {
+}}
+[data-testid="stMainBlockContainer"] {{
   position: relative;
   z-index: 2;
   pointer-events: none;
-}
+}}
 [data-testid="stMainBlockContainer"] .stButton,
 [data-testid="stMainBlockContainer"] .stSelectbox,
 [data-testid="stMainBlockContainer"] .stTextInput,
@@ -680,13 +680,14 @@ iframe[title="ui.three_viewer.sf_three_viewer"] {
 [data-testid="stMainBlockContainer"] a,
 [data-testid="stMainBlockContainer"] button,
 [data-testid="stMainBlockContainer"] input,
-[data-testid="stMainBlockContainer"] video {
+[data-testid="stMainBlockContainer"] video {{
   pointer-events: auto !important;
-}
+}}
 /* Mobile responsiveness */
 @media (max-width: 768px) {{
   .sf-ale-banner {{ flex-direction: column; align-items: flex-start; }}
   .sf-stats {{ grid-template-columns: repeat(2, 1fr) !important; }}
 }}
 </style>"""
+
 
