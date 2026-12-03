@@ -199,16 +199,45 @@ _TOPIC_SCENE_KEYWORDS = {
 
 
 def classify_topic_scene(topic: dict | None, subject: str = "", default_scene: str = "math_surface") -> str:
-    """Automatically choose the best 3D scene for the active topic."""
+    """Automatically choose the best 3D scene for ANY active subject/topic (cached on topic)."""
     if not topic:
         return default_scene
-    text = f"{topic.get('title', '')} {topic.get('description', '')} {subject}".lower()
-    best_scene = default_scene
+    if topic.get("_scene_id") in DEFAULT_SCENE_BY_THEME.values():
+        return topic["_scene_id"]
+
+    title_l = (topic.get("title") or "").lower()
+    text = f"{title_l} {topic.get('description', '')} {subject}".lower()
+    best_scene = None
     best_score = 0
     for scene_id, words in _TOPIC_SCENE_KEYWORDS.items():
-        score = sum(2 if w in (topic.get("title", "").lower()) else 1 for w in words if w in text)
+        score = sum(2 if w in title_l else 1 for w in words if w in text)
         if score > best_score:
             best_score = score
             best_scene = scene_id
-    return best_scene
 
+    if best_scene and best_score >= 2:
+        topic["_scene_id"] = best_scene
+        return best_scene
+
+    # Universal Gemini fallback for any arbitrary subject/topic
+    if get_secret("GEMINI_API_KEY"):
+        try:
+            import google.generativeai as genai
+            genai.configure(api_key=get_secret("GEMINI_API_KEY"))
+            model = genai.GenerativeModel("gemini-2.5-flash")
+            prompt = (
+                f"Pick the single best 3D visualization scene for Subject='{subject}', "
+                f"Topic='{topic.get('title', '')}': {topic.get('description', '')[:160]}.\n"
+                "Choices: moon, solar_system, earth_globe, dna_cell, molecule, code_graph, gear_engine, physics_wave, math_surface.\n"
+                "Reply with ONLY the exact choice id."
+            )
+            choice = model.generate_content(prompt).text.strip().lower().split()[0]
+            if choice in DEFAULT_SCENE_BY_THEME.values():
+                topic["_scene_id"] = choice
+                return choice
+        except Exception:
+            pass
+
+    resolved = best_scene or default_scene
+    topic["_scene_id"] = resolved
+    return resolved
