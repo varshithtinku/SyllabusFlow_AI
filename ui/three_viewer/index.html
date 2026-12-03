@@ -6,17 +6,17 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: Inter, system-ui, -apple-system, sans-serif; color: #f1f5f9; }
-  #root { position: relative; width: 100%; height: 470px; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); background: radial-gradient(circle at 50% 45%, #0e162b 0%, #04070f 100%); }
+  #root { position: fixed; inset: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent; }
   canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
   canvas:active { cursor: grabbing; }
-  .hud-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 5; gap: 8px; }
+  .hud-top { position: fixed; top: 64px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; z-index: 5; gap: 8px; }
   .hud-badge { pointer-events: auto; background: rgba(6, 10, 22, 0.72); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.14); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 10px #38bdf8; }
   .hud-controls { pointer-events: auto; display: flex; gap: 6px; flex-wrap: wrap; }
   .btn { background: rgba(8, 13, 28, 0.78); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; border-radius: 10px; padding: 6px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.18s ease; }
   .btn:hover { border-color: #38bdf8; color: #ffffff; transform: translateY(-1px); }
   .btn.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #fff; }
-  .hud-bottom { position: absolute; bottom: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 5; gap: 10px; }
+  .hud-bottom { position: fixed; bottom: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 5; gap: 10px; }
   .hint { background: rgba(6, 10, 22, 0.68); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 6px 10px; font-size: 11px; color: #94a3b8; }
   .info-pill { pointer-events: auto; max-width: 340px; background: rgba(6, 10, 22, 0.84); backdrop-filter: blur(12px); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; padding: 9px 12px; font-size: 12px; display: none; }
   .info-pill strong { display: block; font-size: 12.5px; color: #fff; margin-bottom: 2px; }
@@ -95,7 +95,7 @@ function initEngine() {
   try {
     scene = new THREE.Scene();
     const w = root.clientWidth || 720;
-    const h = currentArgs.height || 470;
+    const h = window.innerHeight || currentArgs.height || 720;
     camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 200);
     camera.position.copy(initialCamPos);
 
@@ -128,8 +128,8 @@ function initEngine() {
 function onResize() {
   if (!renderer || !camera) return;
   const w = root.clientWidth || 720;
-  const h = currentArgs.height || 470;
-  root.style.height = h + 'px';
+  const h = window.innerHeight || currentArgs.height || 720;
+  
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
@@ -645,12 +645,13 @@ window.addEventListener('message', (event) => {
     const changed = args.sceneId !== currentArgs.sceneId || args.accent !== currentArgs.accent || args.simplified !== currentArgs.simplified || JSON.stringify(args.topics) !== JSON.stringify(currentArgs.topics);
     currentArgs = { ...currentArgs, ...args };
     if (ok && changed) buildScene();
-    setHeight(currentArgs.height || 470);
+    setHeight(0);
   }
 });
 
 sendToStreamlit('streamlit:componentReady', { apiVersion: 1 });
-setHeight(470);
+setHeight(0);
 </script>
 </body>
 </html>
+
