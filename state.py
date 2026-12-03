@@ -1,4 +1,4 @@
-"""Streamlit session-state manager for SyllabusFlow AI."""
+﻿"""Streamlit session-state manager for SyllabusFlow AI."""
 import streamlit as st
 import os
 from config import LOCAL_SESSION, LOCAL_USER_FILE
@@ -7,10 +7,15 @@ DEFAULT_STATE: dict = {
     "signed_in": False,
     "user_id": None,
     "page": "home",
-    "plan": None,  # dict: {subject, topics: [{title, description, resources, videos, notes, quiz, flashcards}]}
+    "plan": None,  # dict: {subject, ale, topics: [{title, description, resources, videos, notes, quiz, flashcards}]}
     "current_topic": 0,
     "search_box": "",
     "prefill_login": "",
+    "theme_override": None,
+    "scene_override": None,
+    "reduced_motion": False,
+    "simplified_3d": False,
+    "selected_3d_region": None,
 }
 
 
@@ -58,6 +63,34 @@ def get_plan() -> dict | None:
 def set_plan(plan: dict | None):
     """Set the current learning plan in session."""
     st.session_state.plan = plan
+
+
+def get_active_ale() -> tuple[dict, dict, str]:
+    """Return (ale_meta, theme_dict, active_scene_id) for the current session."""
+    from services.ale import ensure_plan_ale
+    from ui.themes import get_theme
+
+    plan = ensure_plan_ale(get_plan())
+    ale = (plan or {}).get("ale") or {
+        "theme_id": "general",
+        "category": "Adaptive Learning",
+        "subcategory": "General",
+        "scene_id": "math_surface",
+        "confidence": "default",
+    }
+    override = st.session_state.get("theme_override")
+    theme_id = override if override else ale.get("theme_id", "general")
+    theme = get_theme(theme_id)
+
+    scene_override = st.session_state.get("scene_override")
+    if scene_override:
+        scene_id = scene_override
+    elif override:
+        scene_id = theme.get("default_scene", "math_surface")
+    else:
+        scene_id = ale.get("scene_id") or theme.get("default_scene", "math_surface")
+
+    return ale, theme, scene_id
 
 
 def go(page: str, topic: int | None = None):
