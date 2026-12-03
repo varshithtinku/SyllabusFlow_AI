@@ -1,6 +1,13 @@
-.env
-session.json
+﻿.env
+.local_user
+*.db
+*.sqlite
+*.sqlite3
 __pycache__/
-*.pyc
+*.py[cod]
+*.class
+.venv/
+venv/
+.streamlit/secrets.toml
 .DS_Store
-
+Thumbs.db

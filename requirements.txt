@@ -1,4 +1,6 @@
-streamlit
-PyPDF2
-google-api-python-client
+﻿streamlit
+google-generativeai
 python-dotenv
+requests
+PyPDF2
+pdfplumber
