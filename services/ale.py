@@ -44,7 +44,7 @@ _KEYWORDS = {
     "programming": [
         "programming", "python", "java", "javascript", "typescript", "c++", "rust", "software",
         "algorithm", "data structure", "linked list", "tree", "graph", "recursion", "oop",
-        "web development", "react", "api", "database", "sql", "compiler", "operating system",
+        "web development", "react", "api", "database", "sql", "compiler", "operating system", "software project", "project management", "stepwise", "sdlc", "agile", "scrum", "sprint", "gantt", "wbs", "project planning", "software engineering",
     ],
     "ai_ds": [
         "artificial intelligence", "machine learning", "deep learning", "neural network",
@@ -191,7 +191,7 @@ _TOPIC_SCENE_KEYWORDS = {
     "earth_globe": ["earth", "continent", "ocean", "climate", "atmosphere", "tectonic", "geography", "latitude", "monsoon", "biome"],
     "dna_cell": ["dna", "rna", "gene", "cell", "mitochondria", "nucleus", "protein", "helix", "chromosome", "organelle", "genetics", "biology"],
     "molecule": ["molecule", "atom", "bond", "covalent", "ionic", "carbon", "organic", "compound", "reaction", "orbital", "acid", "polymer"],
-    "code_graph": ["tree", "graph", "node", "linked list", "algorithm", "recursion", "sort", "search", "bfs", "dfs", "neural", "network", "code", "python", "api", "data structure"],
+    "code_graph": ["tree", "graph", "node", "linked list", "algorithm", "recursion", "sort", "search", "bfs", "dfs", "neural", "network", "code", "python", "api", "data structure", "project", "planning", "stepwise", "software", "management", "agile", "scrum", "sprint", "milestone", "scope", "estimation", "risk", "workflow", "sdlc"],
     "gear_engine": ["gear", "engine", "torque", "machine", "cad", "mechanical", "robotics", "motor", "turbine", "shaft"],
     "physics_wave": ["wave", "electromagnetic", "photon", "quantum", "pendulum", "oscillation", "frequency", "optics", "magnetic", "electric", "force"],
     "math_surface": ["calculus", "integral", "derivative", "matrix", "vector", "surface", "manifold", "equation", "geometry", "topology", "eigenvalue"],
@@ -211,3 +211,4 @@ def classify_topic_scene(topic: dict | None, subject: str = "", default_scene: s
             best_score = score
             best_scene = scene_id
     return best_scene
+
