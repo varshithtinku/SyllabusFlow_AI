@@ -7,7 +7,7 @@ from config import get_secret
 
 def _client() -> genai.GenerativeModel:
     genai.configure(api_key=get_secret("GEMINI_API_KEY"))
-    return genai.GenerativeModel("gemini-1.5-flash")
+    return genai.GenerativeModel("gemini-2.5-flash")
 
 
 def _strip_code_fence(text: str) -> str:
@@ -128,4 +128,5 @@ def tutor_chat(messages: list, topic_title: str, subject: str, user_message: str
     full_prompt = f"{system}\n\nStudent: {user_message}"
     response = chat.send_message(full_prompt)
     return response.text
+
 

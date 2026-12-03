@@ -140,7 +140,7 @@ def classify_subject(subject: str, topics: list[dict] | None = None, use_ai: boo
     try:
         import google.generativeai as genai
         genai.configure(api_key=get_secret("GEMINI_API_KEY"))
-        model = genai.GenerativeModel("gemini-1.5-flash")
+        model = genai.GenerativeModel("gemini-2.5-flash")
 
         topic_summary = "; ".join(
             f"{t.get('title', '')}: {t.get('description', '')[:80]}"
@@ -183,3 +183,31 @@ def ensure_plan_ale(plan: dict | None) -> dict | None:
     if not plan.get("ale") or not isinstance(plan.get("ale"), dict):
         plan["ale"] = classify_subject(plan.get("subject", ""), plan.get("topics", []), use_ai=False)
     return plan
+
+
+_TOPIC_SCENE_KEYWORDS = {
+    "moon": ["moon", "lunar", "crater", "tycho", "apollo", "mare", "eclipse", "tide"],
+    "solar_system": ["solar system", "planet", "mercury", "venus", "mars", "jupiter", "saturn", "orbit", "kepler", "exoplanet", "sun", "star"],
+    "earth_globe": ["earth", "continent", "ocean", "climate", "atmosphere", "tectonic", "geography", "latitude", "monsoon", "biome"],
+    "dna_cell": ["dna", "rna", "gene", "cell", "mitochondria", "nucleus", "protein", "helix", "chromosome", "organelle", "genetics", "biology"],
+    "molecule": ["molecule", "atom", "bond", "covalent", "ionic", "carbon", "organic", "compound", "reaction", "orbital", "acid", "polymer"],
+    "code_graph": ["tree", "graph", "node", "linked list", "algorithm", "recursion", "sort", "search", "bfs", "dfs", "neural", "network", "code", "python", "api", "data structure"],
+    "gear_engine": ["gear", "engine", "torque", "machine", "cad", "mechanical", "robotics", "motor", "turbine", "shaft"],
+    "physics_wave": ["wave", "electromagnetic", "photon", "quantum", "pendulum", "oscillation", "frequency", "optics", "magnetic", "electric", "force"],
+    "math_surface": ["calculus", "integral", "derivative", "matrix", "vector", "surface", "manifold", "equation", "geometry", "topology", "eigenvalue"],
+}
+
+
+def classify_topic_scene(topic: dict | None, subject: str = "", default_scene: str = "math_surface") -> str:
+    """Automatically choose the best 3D scene for the active topic."""
+    if not topic:
+        return default_scene
+    text = f"{topic.get('title', '')} {topic.get('description', '')} {subject}".lower()
+    best_scene = default_scene
+    best_score = 0
+    for scene_id, words in _TOPIC_SCENE_KEYWORDS.items():
+        score = sum(2 if w in (topic.get("title", "").lower()) else 1 for w in words if w in text)
+        if score > best_score:
+            best_score = score
+            best_scene = scene_id
+    return best_scene
