@@ -1,4 +1,4 @@
-"""Progress metrics computed from event logs."""
+﻿"""Progress metrics computed from event logs."""
 import datetime
 from db import get_events, get_topic_events
 
@@ -90,3 +90,24 @@ def get_overall_progress(user_id: str, num_topics: int) -> dict:
         "activity_week": activity,
         "topic_masteries": masteries,
     }
+
+
+def get_study_streak(user_id: str) -> int:
+    """Compute consecutive active UTC days ending today (or yesterday) from real events."""
+    events = get_events(user_id)
+    if not events:
+        return 0
+    active_days = {
+        datetime.datetime.utcfromtimestamp(e["created_at"]).date()
+        for e in events
+        if e.get("created_at")
+    }
+    if not active_days:
+        return 0
+    today = datetime.datetime.utcnow().date()
+    cursor = today if today in active_days else (today - datetime.timedelta(days=1))
+    streak = 0
+    while cursor in active_days:
+        streak += 1
+        cursor = cursor - datetime.timedelta(days=1)
+    return streak

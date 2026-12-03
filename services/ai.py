@@ -1,4 +1,4 @@
-"""Gemini AI adapter for SyllabusFlow AI."""
+﻿"""Gemini AI adapter for SyllabusFlow AI."""
 import google.generativeai as genai
 import json
 import re
@@ -48,6 +48,8 @@ Rules:
         t.setdefault("quiz", [])
         t.setdefault("flashcards", [])
 
+    from services.ale import classify_subject
+    data["ale"] = classify_subject(data.get("subject", ""), data.get("topics", []), use_ai=True)
     return data
 
 
@@ -126,3 +128,4 @@ def tutor_chat(messages: list, topic_title: str, subject: str, user_message: str
     full_prompt = f"{system}\n\nStudent: {user_message}"
     response = chat.send_message(full_prompt)
     return response.text
+
