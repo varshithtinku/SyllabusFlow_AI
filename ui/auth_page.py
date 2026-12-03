@@ -1,4 +1,4 @@
-"""Authentication page for SyllabusFlow AI."""
+﻿"""Authentication page for SyllabusFlow AI."""
 import re
 import time
 import streamlit as st
@@ -21,30 +21,26 @@ def validate_user_id(uid: str) -> str:
 
 def render_auth_page():
     """Render the full sign-in / registration page."""
-    st.markdown('<div class="st-key-auth_card">', unsafe_allow_html=True)
-    _, col, _ = st.columns([1, 2, 1])
+    _, col, _ = st.columns([1, 1.6, 1])
 
     with col:
-        st.markdown(
-            '<div class="sf-brand sf-brand--large">'
-            '<div class="sf-brand__mark">S</div> SyllabusFlow'
-            "</div>",
-            unsafe_allow_html=True,
-        )
-        st.markdown(
-            '<p class="sf-auth__sub">Your AI learning companion</p>',
-            unsafe_allow_html=True,
-        )
+        with st.container(key="auth_card"):
+            st.markdown(
+                '<div style="display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:1.1rem;">'
+                '<div class="sf-brand sf-brand--large" style="justify-content:center;margin-bottom:0.35rem;">'
+                '<div class="sf-brand__mark">S</div> SyllabusFlow</div>'
+                '<p class="sf-auth__sub" style="margin:0;">Your AI learning companion</p>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
 
-        tab_login, tab_register = st.tabs(["Sign In", "Create Account"])
+            tab_login, tab_register = st.tabs(["Sign In", "Create Account"])
 
-        with tab_login:
-            _render_login()
+            with tab_login:
+                _render_login()
 
-        with tab_register:
-            _render_register()
-
-    st.markdown("</div>", unsafe_allow_html=True)
+            with tab_register:
+                _render_register()
 
 
 def _render_login():
@@ -60,9 +56,7 @@ def _render_login():
     if submitted:
         clean_uid = validate_user_id(uid)
         if not clean_uid:
-            st.error(
-                "Username must be 3-24 characters (letters, numbers, underscore)."
-            )
+            st.error("Username must be 3-24 characters (letters, numbers, underscore).")
             return
 
         user = db.get_user(clean_uid)
@@ -70,7 +64,6 @@ def _render_login():
             st.error("Account not found. Please register first.")
             return
 
-        # Check lockout
         if user["locked_until"] and time.time() < user["locked_until"]:
             remaining = int((user["locked_until"] - time.time()) / 60) + 1
             st.error(f"Account locked. Try again in {remaining} minute(s).")
@@ -87,9 +80,7 @@ def _render_login():
             attempts = updated["wrong_attempts"]
             remaining_attempts = MAX_WRONG_ATTEMPTS - attempts
             if remaining_attempts <= 0:
-                st.error(
-                    f"Too many wrong attempts. Account locked for {LOCKOUT_MINUTES} minutes."
-                )
+                st.error(f"Too many wrong attempts. Account locked for {LOCKOUT_MINUTES} minutes.")
             else:
                 st.error(f"Wrong PIN. {remaining_attempts} attempt(s) remaining.")
 
@@ -97,9 +88,7 @@ def _render_login():
 def _render_register():
     with st.form("register_form"):
         uid = st.text_input("Choose a username", placeholder="e.g. john_doe")
-        pin = st.text_input(
-            "Choose a PIN", type="password", placeholder="4-8 characters"
-        )
+        pin = st.text_input("Choose a PIN", type="password", placeholder="4-8 characters")
         pin2 = st.text_input("Confirm PIN", type="password", placeholder="Repeat PIN")
         submitted = st.form_submit_button(
             "Create Account", use_container_width=True, type="primary"

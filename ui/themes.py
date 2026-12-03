@@ -642,9 +642,51 @@ code, pre, .sf-badge, .sf-eyebrow {{
   flex-shrink: 0;
 }}
 
+/* Full-screen interactive 3D background */
+iframe[title="ui.three_viewer.sf_three_viewer"] {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 0 !important;
+  border: none !important;
+  pointer-events: auto !important;
+}
+[data-testid="stAppViewContainer"], .stMain {
+  background: transparent !important;
+}
+[data-testid="stMainBlockContainer"] {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+[data-testid="stMainBlockContainer"] .stButton,
+[data-testid="stMainBlockContainer"] .stSelectbox,
+[data-testid="stMainBlockContainer"] .stTextInput,
+[data-testid="stMainBlockContainer"] .stTextArea,
+[data-testid="stMainBlockContainer"] .stRadio,
+[data-testid="stMainBlockContainer"] .stTabs,
+[data-testid="stMainBlockContainer"] .stFileUploader,
+[data-testid="stMainBlockContainer"] .stChatInput,
+[data-testid="stMainBlockContainer"] .stDownloadButton,
+[data-testid="stMainBlockContainer"] .stExpander,
+[data-testid="stMainBlockContainer"] .stAlert,
+[data-testid="stMainBlockContainer"] .stForm,
+[data-testid="stMainBlockContainer"] .sf-card,
+[data-testid="stMainBlockContainer"] .sf-ale-banner,
+[data-testid="stMainBlockContainer"] .sf-stat,
+[data-testid="stMainBlockContainer"] .sf-flash-card,
+[data-testid="stMainBlockContainer"] .sf-tutor-head,
+[data-testid="stMainBlockContainer"] a,
+[data-testid="stMainBlockContainer"] button,
+[data-testid="stMainBlockContainer"] input,
+[data-testid="stMainBlockContainer"] video {
+  pointer-events: auto !important;
+}
 /* Mobile responsiveness */
 @media (max-width: 768px) {{
   .sf-ale-banner {{ flex-direction: column; align-items: flex-start; }}
   .sf-stats {{ grid-template-columns: repeat(2, 1fr) !important; }}
 }}
 </style>"""
+
