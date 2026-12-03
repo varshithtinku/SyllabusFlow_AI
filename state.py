@@ -16,6 +16,7 @@ DEFAULT_STATE: dict = {
     "reduced_motion": False,
     "simplified_3d": False,
     "selected_3d_region": None,
+    "explore_3d": False,
 }
 
 
@@ -67,7 +68,7 @@ def set_plan(plan: dict | None):
 
 def get_active_ale() -> tuple[dict, dict, str]:
     """Return (ale_meta, theme_dict, active_scene_id) for the current session."""
-    from services.ale import ensure_plan_ale
+    from services.ale import ensure_plan_ale, classify_topic_scene
     from ui.themes import get_theme
 
     plan = ensure_plan_ale(get_plan())
@@ -88,7 +89,11 @@ def get_active_ale() -> tuple[dict, dict, str]:
     elif override:
         scene_id = theme.get("default_scene", "math_surface")
     else:
-        scene_id = ale.get("scene_id") or theme.get("default_scene", "math_surface")
+        base_scene = ale.get("scene_id") or theme.get("default_scene", "math_surface")
+        topics = (plan or {}).get("topics") or []
+        idx = st.session_state.get("current_topic", 0)
+        active_topic = topics[idx] if 0 <= idx < len(topics) else None
+        scene_id = classify_topic_scene(active_topic, (plan or {}).get("subject", ""), base_scene)
 
     return ale, theme, scene_id
 
@@ -114,3 +119,5 @@ def load_persisted_plan(user_id: str):
     plan = db.load_plan(user_id)
     if plan:
         st.session_state.plan = plan
+
+
