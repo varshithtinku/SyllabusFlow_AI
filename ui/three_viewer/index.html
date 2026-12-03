@@ -1,0 +1,656 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: Inter, system-ui, -apple-system, sans-serif; color: #f1f5f9; }
+  #root { position: relative; width: 100%; height: 470px; border-radius: 16px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); background: radial-gradient(circle at 50% 45%, #0e162b 0%, #04070f 100%); }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+  canvas:active { cursor: grabbing; }
+  .hud-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 5; gap: 8px; }
+  .hud-badge { pointer-events: auto; background: rgba(6, 10, 22, 0.72); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.14); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 10px #38bdf8; }
+  .hud-controls { pointer-events: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn { background: rgba(8, 13, 28, 0.78); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16); color: #e2e8f0; border-radius: 10px; padding: 6px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: all 0.18s ease; }
+  .btn:hover { border-color: #38bdf8; color: #ffffff; transform: translateY(-1px); }
+  .btn.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #fff; }
+  .hud-bottom { position: absolute; bottom: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 5; gap: 10px; }
+  .hint { background: rgba(6, 10, 22, 0.68); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 6px 10px; font-size: 11px; color: #94a3b8; }
+  .info-pill { pointer-events: auto; max-width: 340px; background: rgba(6, 10, 22, 0.84); backdrop-filter: blur(12px); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 12px; padding: 9px 12px; font-size: 12px; display: none; }
+  .info-pill strong { display: block; font-size: 12.5px; color: #fff; margin-bottom: 2px; }
+  .info-pill span { color: #cbd5e1; font-size: 11.5px; line-height: 1.35; display: block; }
+  #tooltip { position: absolute; pointer-events: none; z-index: 10; background: rgba(5, 8, 18, 0.9); border: 1px solid rgba(56,189,248,0.45); border-radius: 8px; padding: 5px 9px; font-size: 11.5px; color: #f8fafc; display: none; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,0.45); }
+  #fallback { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; flex-direction: column; text-align: center; padding: 24px; color: #cbd5e1; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="root">
+  <div class="hud-top">
+    <div class="hud-badge"><span class="dot" id="dot"></span><span id="sceneLabel">Interactive 3D Lab</span></div>
+    <div class="hud-controls">
+      <button class="btn active" id="btnRotate" title="Toggle auto-rotation">Auto-Rotate</button>
+      <button class="btn" id="btnZoomIn" title="Zoom in">+</button>
+      <button class="btn" id="btnZoomOut" title="Zoom out">-</button>
+      <button class="btn" id="btnReset" title="Reset camera">Reset View</button>
+    </div>
+  </div>
+  <div id="tooltip"></div>
+  <div class="hud-bottom">
+    <div class="hint">Drag to rotate · Scroll/Pinch to zoom · Click highlighted 3D points to inspect</div>
+    <div class="info-pill" id="infoPill"><strong id="infoTitle"></strong><span id="infoDesc"></span></div>
+  </div>
+  <div id="fallback">
+    <h3>3D WebGL Preview Unavailable</h3>
+    <p style="margin-top:6px;font-size:13px;color:#94a3b8;">Your browser or device blocked WebGL. Enable hardware acceleration or switch to Simplified 3D mode in Settings.</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// Streamlit Component Protocol
+function sendToStreamlit(type, data) {
+  window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, '*');
+}
+function setHeight(h) { sendToStreamlit('streamlit:setFrameHeight', { height: h }); }
+function setValue(val) { sendToStreamlit('streamlit:setComponentValue', { value: val }); }
+
+let currentArgs = {
+  sceneId: 'moon',
+  subject: 'Astronomy',
+  topics: [],
+  accent: '#38bdf8',
+  accent2: '#a855f7',
+  simplified: false,
+  height: 470,
+};
+
+let renderer, scene, camera, controls, animGroup, stars;
+let interactiveMeshes = [];
+let hoveredMesh = null;
+let autoRotate = true;
+let clock = new THREE.Clock();
+let initialCamPos = new THREE.Vector3(0, 1.1, 4.3);
+
+const root = document.getElementById('root');
+const tooltip = document.getElementById('tooltip');
+const infoPill = document.getElementById('infoPill');
+const infoTitle = document.getElementById('infoTitle');
+const infoDesc = document.getElementById('infoDesc');
+const sceneLabel = document.getElementById('sceneLabel');
+const dot = document.getElementById('dot');
+
+function initEngine() {
+  try {
+    scene = new THREE.Scene();
+    const w = root.clientWidth || 720;
+    const h = currentArgs.height || 470;
+    camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 200);
+    camera.position.copy(initialCamPos);
+
+    renderer = new THREE.WebGLRenderer({ antialias: !currentArgs.simplified, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentArgs.simplified ? 1.25 : 2));
+    renderer.setSize(w, h);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    root.insertBefore(renderer.domElement, root.firstChild);
+
+    controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.enablePan = false;
+    controls.minDistance = 1.9;
+    controls.maxDistance = 11;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.7;
+
+    setupInteractions();
+    window.addEventListener('resize', onResize);
+    animate();
+    return true;
+  } catch (e) {
+    document.getElementById('fallback').style.display = 'flex';
+    return false;
+  }
+}
+
+function onResize() {
+  if (!renderer || !camera) return;
+  const w = root.clientWidth || 720;
+  const h = currentArgs.height || 470;
+  root.style.height = h + 'px';
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  setHeight(h);
+}
+
+// Procedural high-detail lunar textures (albedo + bump)
+function makeMoonTextures() {
+  const size = currentArgs.simplified ? 512 : 1024;
+  const cColor = document.createElement('canvas');
+  const cBump = document.createElement('canvas');
+  cColor.width = cBump.width = size;
+  cColor.height = cBump.height = size / 2;
+  const ctxC = cColor.getContext('2d');
+  const ctxB = cBump.getContext('2d');
+
+  ctxC.fillStyle = '#8b8f96';
+  ctxC.fillRect(0, 0, size, size / 2);
+  ctxB.fillStyle = '#808080';
+  ctxB.fillRect(0, 0, size, size / 2);
+
+  // Dark basaltic maria
+  const maria = [
+    [0.32, 0.42, 0.12, 0.09], [0.46, 0.38, 0.14, 0.11], [0.58, 0.48, 0.09, 0.08],
+    [0.24, 0.56, 0.08, 0.07], [0.68, 0.36, 0.11, 0.08], [0.38, 0.62, 0.07, 0.05]
+  ];
+  maria.forEach(([mx, my, rx, ry]) => {
+    const gx = mx * size, gy = my * (size / 2), r = rx * size;
+    const grad = ctxC.createRadialGradient(gx, gy, r * 0.1, gx, gy, r);
+    grad.addColorStop(0, 'rgba(54, 58, 66, 0.72)');
+    grad.addColorStop(1, 'rgba(54, 58, 66, 0)');
+    ctxC.fillStyle = grad;
+    ctxC.beginPath();
+    ctxC.ellipse(gx, gy, rx * size, ry * (size / 2), 0.3, 0, Math.PI * 2);
+    ctxC.fill();
+  });
+
+  // Deterministic craters with bright ejecta rims and dark floors
+  let seed = 42;
+  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const craterCount = currentArgs.simplified ? 240 : 650;
+  for (let i = 0; i < craterCount; i++) {
+    const x = rand() * size;
+    const y = rand() * (size / 2);
+    const r = (Math.pow(rand(), 3.2) * 28 + 2) * (size / 1024);
+
+    // Bump depression + rim
+    const bg = ctxB.createRadialGradient(x, y, r * 0.1, x, y, r);
+    bg.addColorStop(0, 'rgba(40,40,40,0.85)');
+    bg.addColorStop(0.75, 'rgba(95,95,95,0.65)');
+    bg.addColorStop(0.9, 'rgba(225,225,225,0.75)');
+    bg.addColorStop(1, 'rgba(128,128,128,0)');
+    ctxB.fillStyle = bg;
+    ctxB.beginPath(); ctxB.arc(x, y, r, 0, Math.PI * 2); ctxB.fill();
+
+    // Albedo shading
+    const cg = ctxC.createRadialGradient(x, y, r * 0.1, x, y, r);
+    cg.addColorStop(0, 'rgba(72,75,82,0.55)');
+    cg.addColorStop(0.85, 'rgba(195,198,204,0.4)');
+    cg.addColorStop(1, 'rgba(140,143,150,0)');
+    ctxC.fillStyle = cg;
+    ctxC.beginPath(); ctxC.arc(x, y, r, 0, Math.PI * 2); ctxC.fill();
+  }
+
+  return {
+    map: new THREE.CanvasTexture(cColor),
+    bumpMap: new THREE.CanvasTexture(cBump),
+  };
+}
+
+function makeEarthTexture() {
+  const size = currentArgs.simplified ? 512 : 1024;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size / 2;
+  const ctx = c.getContext('2d');
+  const ocean = ctx.createLinearGradient(0, 0, 0, size / 2);
+  ocean.addColorStop(0, '#0f3b68');
+  ocean.addColorStop(0.5, '#0b5394');
+  ocean.addColorStop(1, '#0d365e');
+  ctx.fillStyle = ocean;
+  ctx.fillRect(0, 0, size, size / 2);
+
+  // Polar ice caps
+  ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+  ctx.fillRect(0, 0, size, size * 0.035);
+  ctx.fillRect(0, size / 2 - size * 0.035, size, size * 0.035);
+
+  // Stylized continents
+  const landmasses = [
+    [0.24, 0.34, 0.08, 0.12], [0.29, 0.62, 0.05, 0.14], // Americas
+    [0.52, 0.30, 0.07, 0.07], [0.54, 0.52, 0.07, 0.14], // Europe & Africa
+    [0.68, 0.34, 0.14, 0.12], [0.78, 0.66, 0.06, 0.07]  // Asia & Australia
+  ];
+  landmasses.forEach(([lx, ly, rx, ry]) => {
+    const gx = lx * size, gy = ly * (size / 2);
+    const g = ctx.createRadialGradient(gx, gy, rx * size * 0.2, gx, gy, rx * size * 1.2);
+    g.addColorStop(0, '#22c55e');
+    g.addColorStop(0.65, '#15803d');
+    g.addColorStop(1, '#eab308');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(gx, gy, rx * size, ry * (size / 2), 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  return new THREE.CanvasTexture(c);
+}
+
+function addMarker(parent, pos, data, colorHex) {
+  const geo = new THREE.SphereGeometry(0.065, 16, 16);
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex, emissive: colorHex, emissiveIntensity: 0.85, roughness: 0.2
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.copy(pos);
+  m.userData = data;
+
+  const ringGeo = new THREE.RingGeometry(0.085, 0.115, 24);
+  const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.65 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.lookAt(pos.clone().multiplyScalar(2));
+  m.add(ring);
+
+  parent.add(m);
+  interactiveMeshes.push(m);
+  return m;
+}
+
+function latLonToVec3(lat, lon, r) {
+  const phi = (90 - lat) * (Math.PI / 180);
+  const theta = (lon + 180) * (Math.PI / 180);
+  return new THREE.Vector3(
+    -r * Math.sin(phi) * Math.cos(theta),
+    r * Math.cos(phi),
+    r * Math.sin(phi) * Math.sin(theta)
+  );
+}
+
+function clearScene() {
+  if (!scene) return;
+  while (scene.children.length > 0) scene.remove(scene.children[0]);
+  interactiveMeshes = [];
+  hoveredMesh = null;
+}
+
+function topicAt(i, fallbackTitle, fallbackDesc) {
+  const t = (currentArgs.topics && currentArgs.topics[i]) || null;
+  return {
+    title: t ? `${fallbackTitle} · ${t.title}` : fallbackTitle,
+    summary: t && t.description ? t.description : fallbackDesc,
+    topicIndex: t ? t.index : null,
+  };
+}
+
+function buildScene() {
+  if (!scene) return;
+  clearScene();
+
+  const accent = new THREE.Color(currentArgs.accent || '#38bdf8');
+  const accent2 = new THREE.Color(currentArgs.accent2 || '#a855f7');
+  dot.style.background = currentArgs.accent;
+  dot.style.boxShadow = `0 0 10px ${currentArgs.accent}`;
+
+  // Ambient + Key + Rim lighting
+  scene.add(new THREE.AmbientLight(0xffffff, 0.52));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+  keyLight.position.set(5, 3, 4);
+  scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(accent, 0.9);
+  rimLight.position.set(-5, -2, -4);
+  scene.add(rimLight);
+
+  // Subtle background stars
+  const starGeo = new THREE.BufferGeometry();
+  const starCount = currentArgs.simplified ? 250 : 750;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount * 3; i++) starPos[i] = (Math.random() - 0.5) * 45;
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xcbd5e1, size: 0.06, transparent: true, opacity: 0.65 }));
+  scene.add(stars);
+
+  animGroup = new THREE.Group();
+  scene.add(animGroup);
+
+  const id = currentArgs.sceneId || 'moon';
+  if (id === 'moon') {
+    sceneLabel.textContent = '3D Lunar Surface Explorer';
+    initialCamPos.set(0, 0.6, 3.8);
+    const tex = makeMoonTextures();
+    const moon = new THREE.Mesh(
+      new THREE.SphereGeometry(1.38, 64, 64),
+      new THREE.MeshStandardMaterial({ map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.045, roughness: 0.92, metalness: 0.04 })
+    );
+    animGroup.add(moon);
+    const spots = [
+      [0.67, 23.4, 'Mare Tranquillitatis (Apollo 11)', 'Basaltic lunar mare where Apollo 11 landed in 1969.'],
+      [-43.3, -11.2, 'Tycho Crater', 'Prominent 85 km impact crater with bright ray systems.'],
+      [9.6, -20.0, 'Copernicus Crater', 'Complex terraced impact crater formed ~800M years ago.'],
+      [23.7, -47.4, 'Aristarchus Plateau', 'One of the brightest and most volcanically active regions.'],
+      [-89.9, 0.0, 'South Pole-Aitken Basin', 'Largest and oldest impact basin on the Moon (ice deposits).'],
+    ];
+    spots.forEach(([lat, lon, name, desc], idx) => {
+      const info = topicAt(idx, name, desc);
+      addMarker(animGroup, latLonToVec3(lat, lon, 1.41), { regionId: `moon_${idx}`, ...info }, accent);
+    });
+  } else if (id === 'solar_system') {
+    sceneLabel.textContent = 'Interactive 3D Solar System';
+    initialCamPos.set(0, 2.6, 5.4);
+    const sun = new THREE.Mesh(
+      new THREE.SphereGeometry(0.55, 32, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+    );
+    sun.userData = { regionId: 'sun', ...topicAt(0, 'The Sun (G-Type Star)', 'Gravitational anchor containing 99.86% of Solar System mass.') };
+    animGroup.add(sun);
+    interactiveMeshes.push(sun);
+
+    const planets = [
+      { r: 0.95, s: 0.1, c: 0x94a3b8, n: 'Mercury', d: 'Innermost rocky planet with extreme thermal swings.' },
+      { r: 1.35, s: 0.15, c: 0xf59e0b, n: 'Venus', d: 'Dense CO2 atmosphere and runaway greenhouse effect.' },
+      { r: 1.8, s: 0.17, c: 0x38bdf8, n: 'Earth', d: 'Habitable ocean world with liquid water and magnetosphere.' },
+      { r: 2.25, s: 0.13, c: 0xef4444, n: 'Mars', d: 'Iron-oxide surface, Olympus Mons, and polar ice caps.' },
+      { r: 2.9, s: 0.28, c: 0xd97706, n: 'Jupiter', d: 'Gas giant with the Great Red Spot and 95+ moons.' },
+      { r: 3.6, s: 0.23, c: 0xfde68a, n: 'Saturn', d: 'Ringed gas giant composed of ice and rock particles.', ring: true },
+    ];
+    planets.forEach((p, idx) => {
+      const orbit = new THREE.Mesh(
+        new THREE.RingGeometry(p.r - 0.01, p.r + 0.01, 64),
+        new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.DoubleSide })
+      );
+      orbit.rotation.x = Math.PI / 2;
+      animGroup.add(orbit);
+
+      const angle = idx * 1.1;
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(p.s, 24, 24),
+        new THREE.MeshStandardMaterial({ color: p.c, roughness: 0.6 })
+      );
+      mesh.position.set(Math.cos(angle) * p.r, 0, Math.sin(angle) * p.r);
+      mesh.userData = { regionId: `planet_${idx}`, ...topicAt(idx + 1, p.n, p.d), orbitRadius: p.r, angle };
+      if (p.ring) {
+        const satRing = new THREE.Mesh(
+          new THREE.RingGeometry(p.s * 1.35, p.s * 2.1, 32),
+          new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+        );
+        satRing.rotation.x = Math.PI / 2.4;
+        mesh.add(satRing);
+      }
+      animGroup.add(mesh);
+      interactiveMeshes.push(mesh);
+    });
+  } else if (id === 'code_graph') {
+    sceneLabel.textContent = '3D Algorithm & Data Structure Graph';
+    initialCamPos.set(0, 1.4, 4.6);
+    const nTopics = Math.max((currentArgs.topics || []).length, 6);
+    const count = Math.min(nTopics, 10);
+    const nodes = [];
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      const a = t * Math.PI * 2;
+      const pos = new THREE.Vector3(Math.cos(a) * 1.65, Math.sin(a * 2) * 0.75, Math.sin(a) * 1.65);
+      const node = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.22, 1),
+        new THREE.MeshStandardMaterial({ color: i % 2 ? accent : accent2, emissive: i % 2 ? accent : accent2, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.5 })
+      );
+      node.position.copy(pos);
+      node.userData = { regionId: `node_${i}`, ...topicAt(i, `Node ${i + 1}`, 'Click to inspect this module and jump to its lesson.') };
+      animGroup.add(node);
+      interactiveMeshes.push(node);
+      nodes.push(pos);
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      const next = nodes[(i + 1) % nodes.length];
+      const cross = nodes[(i + 2) % nodes.length];
+      [next, cross].forEach((target) => {
+        const geo = new THREE.BufferGeometry().setFromPoints([nodes[i], target]);
+        animGroup.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: accent, transparent: true, opacity: 0.45 })));
+      });
+    }
+  } else if (id === 'dna_cell') {
+    sceneLabel.textContent = '3D DNA Double Helix';
+    initialCamPos.set(0, 0.8, 4.3);
+    const pairs = 14;
+    for (let i = 0; i < pairs; i++) {
+      const y = (i - pairs / 2) * 0.24;
+      const a = i * 0.55;
+      const x1 = Math.cos(a) * 0.72, z1 = Math.sin(a) * 0.72;
+      const x2 = Math.cos(a + Math.PI) * 0.72, z2 = Math.sin(a + Math.PI) * 0.72;
+      const s1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), new THREE.MeshStandardMaterial({ color: accent, roughness: 0.3 }));
+      const s2 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 16), new THREE.MeshStandardMaterial({ color: accent2, roughness: 0.3 }));
+      s1.position.set(x1, y, z1);
+      s2.position.set(x2, y, z2);
+      const info = topicAt(i % Math.max((currentArgs.topics || []).length, 1), i % 2 ? 'G-C Base Pair' : 'A-T Base Pair', 'Hydrogen-bonded nucleotide pair stabilizing the double helix.');
+      s1.userData = { regionId: `dna_${i}`, ...info };
+      s2.userData = { regionId: `dna_${i}`, ...info };
+      animGroup.add(s1, s2);
+      interactiveMeshes.push(s1, s2);
+
+      const rungGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.44, 8);
+      const rung = new THREE.Mesh(rungGeo, new THREE.MeshStandardMaterial({ color: i % 2 ? 0x10b981 : 0xf59e0b, roughness: 0.4 }));
+      rung.position.set(0, y, 0);
+      rung.rotation.z = Math.PI / 2;
+      rung.rotation.y = -a;
+      animGroup.add(rung);
+    }
+  } else if (id === 'molecule') {
+    sceneLabel.textContent = '3D Molecular Structure Lab';
+    initialCamPos.set(0, 1.0, 4.2);
+    const atoms = [
+      [0, 0, 0, 0.26, 0x334155, 'Central Carbon (sp2)'],
+      [1.0, 0.6, 0, 0.22, 0xef4444, 'Oxygen Atom'],
+      [-1.0, 0.6, 0.3, 0.24, 0x3b82f6, 'Nitrogen Atom'],
+      [0, -1.1, 0.4, 0.26, 0x334155, 'Carbon Ring Node'],
+      [1.6, -0.5, -0.3, 0.16, 0xf8fafc, 'Hydrogen Atom'],
+      [-1.5, -0.5, -0.2, 0.16, 0xf8fafc, 'Hydrogen Atom'],
+    ];
+    const pts = [];
+    atoms.forEach(([x, y, z, r, c, label], idx) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 24), new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.2 }));
+      m.position.set(x, y, z);
+      m.userData = { regionId: `atom_${idx}`, ...topicAt(idx, label, 'Covalent valence node in 3D molecular geometry.') };
+      animGroup.add(m);
+      interactiveMeshes.push(m);
+      pts.push(new THREE.Vector3(x, y, z));
+    });
+    [[0,1],[0,2],[0,3],[1,4],[2,5],[3,4]].forEach(([a, b]) => {
+      const dir = new THREE.Vector3().subVectors(pts[b], pts[a]);
+      const len = dir.length();
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, len, 12), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.4 }));
+      cyl.position.copy(pts[a]).addScaledVector(dir, 0.5);
+      cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      animGroup.add(cyl);
+    });
+  } else if (id === 'math_surface') {
+    sceneLabel.textContent = '3D Parametric Surface & Coordinate Space';
+    initialCamPos.set(2.8, 2.2, 3.2);
+    const seg = currentArgs.simplified ? 28 : 48;
+    const geo = new THREE.PlaneGeometry(3.2, 3.2, seg, seg);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i);
+      const r = Math.sqrt(x * x + y * y) * 2.5 + 0.001;
+      pos.setZ(i, Math.sin(r) / r * 0.85);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: accent, wireframe: true, emissive: accent, emissiveIntensity: 0.22 }));
+    mesh.rotation.x = -Math.PI / 2;
+    animGroup.add(mesh);
+    animGroup.add(new THREE.AxesHelper(2.0));
+    addMarker(animGroup, new THREE.Vector3(0, 0.86, 0), { regionId: 'maxima', ...topicAt(0, 'Global Maximum (0, 0, 1)', 'Critical point where gradient vanishes.') }, accent2);
+    addMarker(animGroup, new THREE.Vector3(1.1, -0.18, 0), { regionId: 'inflection', ...topicAt(1, 'Radial Wave Trough', 'Local extremum along the radial manifold.') }, accent);
+  } else if (id === 'physics_wave') {
+    sceneLabel.textContent = '3D Electromagnetic & Wave Field';
+    initialCamPos.set(2.4, 1.8, 3.6);
+    const count = 24;
+    for (let i = 0; i < count; i++) {
+      const x = (i - count / 2) * 0.18;
+      const eBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1, 0.06), new THREE.MeshStandardMaterial({ color: accent, emissive: accent, emissiveIntensity: 0.35 }));
+      eBar.position.set(x, 0, 0);
+      eBar.userData = { waveIdx: i, kind: 'E', regionId: `wave_e_${i}`, ...topicAt(i % 4, 'Electric Field Vector (E)', 'Transverse oscillation perpendicular to propagation.') };
+      animGroup.add(eBar);
+      interactiveMeshes.push(eBar);
+    }
+    animGroup.add(new THREE.AxesHelper(2.2));
+  } else if (id === 'gear_engine') {
+    sceneLabel.textContent = '3D Mechanical Gear Assembly';
+    initialCamPos.set(0, 1.5, 4.2);
+    function makeGear(radius, teeth, color, info) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.24, 24), new THREE.MeshStandardMaterial({ color, metalness: 0.75, roughness: 0.28 }));
+      body.rotation.x = Math.PI / 2;
+      body.userData = info;
+      g.add(body);
+      interactiveMeshes.push(body);
+      for (let i = 0; i < teeth; i++) {
+        const a = (i / teeth) * Math.PI * 2;
+        const t = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.24), new THREE.MeshStandardMaterial({ color, metalness: 0.75, roughness: 0.3 }));
+        t.position.set(Math.cos(a) * (radius + 0.08), Math.sin(a) * (radius + 0.08), 0);
+        t.rotation.z = a;
+        g.add(t);
+      }
+      return g;
+    }
+    const g1 = makeGear(0.95, 14, 0xf97316, { regionId: 'gear_drive', ...topicAt(0, 'Primary Drive Gear', 'Transfers input torque to the driven assembly.') });
+    g1.position.set(-0.75, 0, 0);
+    g1.userData.spin = 1;
+    const g2 = makeGear(0.65, 10, 0x38bdf8, { regionId: 'gear_driven', ...topicAt(1, 'Driven Output Gear', 'Mechanical advantage ratio 14:10.') });
+    g2.position.set(1.0, 0, 0);
+    g2.userData.spin = -1.4;
+    animGroup.add(g1, g2);
+  } else {
+    // earth_globe
+    sceneLabel.textContent = 'Interactive 3D Earth Globe';
+    initialCamPos.set(0, 0.7, 3.8);
+    const earth = new THREE.Mesh(
+      new THREE.SphereGeometry(1.38, 48, 48),
+      new THREE.MeshStandardMaterial({ map: makeEarthTexture(), roughness: 0.68, metalness: 0.08 })
+    );
+    animGroup.add(earth);
+    const regions = [
+      [20.5, 78.9, 'South Asia & Monsoon Belt', 'Seasonal wind reversal and Himalayan topography.'],
+      [39.8, -98.5, 'North American Plains', 'Mid-latitude continental climate and river basins.'],
+      [-3.4, -62.2, 'Amazon Rainforest Basin', 'Equatorial biome and global carbon sink.'],
+      [50.1, 14.4, 'European Basin', 'Temperate maritime and continental transitions.'],
+    ];
+    regions.forEach(([lat, lon, name, desc], idx) => {
+      addMarker(animGroup, latLonToVec3(lat, lon, 1.42), { regionId: `earth_${idx}`, ...topicAt(idx, name, desc) }, accent2);
+    });
+  }
+
+  camera.position.copy(initialCamPos);
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+
+function setupInteractions() {
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let downPos = { x: 0, y: 0 };
+
+  const updatePointer = (e) => {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  };
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    downPos = { x: e.clientX, y: e.clientY };
+  });
+
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    updatePointer(e);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(interactiveMeshes, false);
+    if (hits.length > 0) {
+      const obj = hits[0].object;
+      if (hoveredMesh && hoveredMesh !== obj) hoveredMesh.scale.set(1, 1, 1);
+      hoveredMesh = obj;
+      hoveredMesh.scale.set(1.22, 1.22, 1.22);
+      renderer.domElement.style.cursor = 'pointer';
+      tooltip.style.display = 'block';
+      tooltip.style.left = Math.min(e.offsetX + 12, root.clientWidth - 200) + 'px';
+      tooltip.style.top = Math.max(e.offsetY - 28, 10) + 'px';
+      tooltip.textContent = obj.userData.title || 'Inspect';
+    } else {
+      if (hoveredMesh) hoveredMesh.scale.set(1, 1, 1);
+      hoveredMesh = null;
+      renderer.domElement.style.cursor = 'grab';
+      tooltip.style.display = 'none';
+    }
+  });
+
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+    if (dist > 6) return; // Dragged to rotate, not clicked
+    updatePointer(e);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(interactiveMeshes, false);
+    if (hits.length > 0) {
+      const d = hits[0].object.userData;
+      infoPill.style.display = 'block';
+      infoTitle.textContent = d.title || 'Selected Region';
+      infoDesc.textContent = d.summary || '';
+      setValue({ regionId: d.regionId, title: d.title, summary: d.summary, topicIndex: d.topicIndex });
+    }
+  });
+
+  document.getElementById('btnRotate').onclick = (e) => {
+    autoRotate = !autoRotate;
+    controls.autoRotate = autoRotate;
+    e.target.classList.toggle('active', autoRotate);
+  };
+  document.getElementById('btnReset').onclick = () => {
+    camera.position.copy(initialCamPos);
+    controls.target.set(0, 0, 0);
+    controls.update();
+  };
+  document.getElementById('btnZoomIn').onclick = () => {
+    camera.position.multiplyScalar(0.84);
+    controls.update();
+  };
+  document.getElementById('btnZoomOut').onclick = () => {
+    camera.position.multiplyScalar(1.18);
+    controls.update();
+  };
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  if (animGroup) {
+    animGroup.children.forEach((c) => {
+      if (c.userData && c.userData.spin) c.rotation.z = t * c.userData.spin;
+      if (c.userData && c.userData.waveIdx !== undefined) {
+        const amp = Math.sin(t * 3 + c.userData.waveIdx * 0.45);
+        c.scale.y = Math.max(0.15, Math.abs(amp) * 1.4);
+        c.position.y = amp * 0.45;
+      }
+      if (c.userData && c.userData.orbitRadius) {
+        const a = c.userData.angle + t * (0.35 / c.userData.orbitRadius);
+        c.position.x = Math.cos(a) * c.userData.orbitRadius;
+        c.position.z = Math.sin(a) * c.userData.orbitRadius;
+      }
+    });
+  }
+  if (stars) stars.rotation.y = t * 0.015;
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+const ok = initEngine();
+window.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'streamlit:render') {
+    const args = event.data.args || {};
+    const changed = args.sceneId !== currentArgs.sceneId || args.accent !== currentArgs.accent || args.simplified !== currentArgs.simplified || JSON.stringify(args.topics) !== JSON.stringify(currentArgs.topics);
+    currentArgs = { ...currentArgs, ...args };
+    if (ok && changed) buildScene();
+    setHeight(currentArgs.height || 470);
+  }
+});
+
+sendToStreamlit('streamlit:componentReady', { apiVersion: 1 });
+setHeight(470);
+</script>
+</body>
+</html>
